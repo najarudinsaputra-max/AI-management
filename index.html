@@ -495,6 +495,7 @@
       const statusEl = document.getElementById('url-fetch-status');
       const rawTextarea = document.getElementById('input-ds-raw');
       const nameInput = document.getElementById('input-ds-name');
+      const descInput = document.getElementById('input-ds-desc');
 
       if (statusEl) {
         statusEl.className = 'text-[11px] text-indigo-600 font-medium mt-1';
@@ -507,11 +508,14 @@
       if (nameInput && !nameInput.value.trim()) {
         nameInput.value = extracted.sheetName;
       }
+      if (descInput && !descInput.value.trim()) {
+        descInput.value = `Diimpor dari Google Spreadsheet (${extracted.spreadsheetId})`;
+      }
       if (statusEl) {
         statusEl.className = 'text-[11px] text-emerald-600 font-medium mt-1';
-        statusEl.textContent = `Berhasil mengonversi ${extracted.rows.length} baris & ${extracted.columns.length} kolom dari sheet "${extracted.sheetName}".`;
+        statusEl.textContent = `Berhasil mengonversi ${extracted.rows.length} baris & ${extracted.columns.length} kolom dari sheet "${extracted.sheetName}". Klik "Simpan Database" di bawah untuk menampilkan ke daftar.`;
       }
-      showToast(`Data dari Google Spreadsheet (${extracted.sheetName}) berhasil dikonversi!`, 'success');
+      showToast(`Data dari Google Spreadsheet (${extracted.sheetName}) berhasil dimuat! Klik Simpan Database.`, 'success');
       return extracted;
     }
 
@@ -539,12 +543,12 @@
           ...sourceMeta
         });
         state.activeModal = null;
-        showToast(`Database "${finalName}" (${extracted.rows.length} baris) berhasil masuk ke basis data!`, 'success');
+        showToast(`Database "${finalName}" (${extracted.rows.length} baris) berhasil ditambahkan ke basis data!`, 'success');
         render();
         return;
       }
 
-      await addDoc(collection(db, 'datasets'), {
+      const docRef = await addDoc(collection(db, 'datasets'), {
         name: finalName,
         description: finalDesc,
         columns: extracted.columns,
@@ -553,6 +557,21 @@
         ...sourceMeta,
         updatedAt: serverTimestamp()
       });
+
+      // Tambahkan langsung ke state lokal jika listener belum sempat memicu render agar langsung muncul di UI
+      const alreadyExists = state.datasets.some(d => d.id === docRef.id);
+      if (!alreadyExists) {
+        state.datasets.unshift({
+          id: docRef.id,
+          name: finalName,
+          description: finalDesc,
+          columns: extracted.columns,
+          rows: extracted.rows,
+          isActive: true,
+          ...sourceMeta
+        });
+      }
+
       state.activeModal = null;
       showToast(`Database "${finalName}" berhasil dikonversi & disimpan ke Firestore!`, 'success');
       render();
@@ -974,10 +993,17 @@ Tugas Anda:
     // =========================================================================
     // 8. CRUD OPERASI ADMIN (DATASETS, USERS, SETTINGS)
     // =========================================================================
-    async function saveNewDataset(name, description, rawData) {
+    async function saveNewDataset(name, description, rawData, sourceMeta = null) {
       try {
         if (!name.trim()) throw new Error('Nama database wajib diisi.');
         const { columns, rows } = parseInputData(rawData);
+        const extraMeta = sourceMeta && sourceMeta.sourceUrl ? sourceMeta : {
+          sourceType: 'manual',
+          sourceUrl: '',
+          spreadsheetId: '',
+          sheetName: '',
+          gid: ''
+        };
 
         if (IS_PREVIEW) {
           state.datasets.unshift({
@@ -986,7 +1012,8 @@ Tugas Anda:
             description: description.trim(),
             columns,
             rows,
-            isActive: true
+            isActive: true,
+            ...extraMeta
           });
           state.activeModal = null;
           showToast('Database berhasil ditambahkan (Mode Preview).', 'success');
@@ -994,14 +1021,29 @@ Tugas Anda:
           return;
         }
 
-        await addDoc(collection(db, 'datasets'), {
+        const docRef = await addDoc(collection(db, 'datasets'), {
           name: name.trim(),
           description: description.trim(),
           columns,
           rowsJson: JSON.stringify(rows),
           isActive: true,
+          ...extraMeta,
           updatedAt: serverTimestamp()
         });
+
+        const alreadyExists = state.datasets.some(d => d.id === docRef.id);
+        if (!alreadyExists) {
+          state.datasets.unshift({
+            id: docRef.id,
+            name: name.trim(),
+            description: description.trim(),
+            columns,
+            rows,
+            isActive: true,
+            ...extraMeta
+          });
+        }
+
         state.activeModal = null;
         showToast('Database berhasil disimpan ke Firestore!', 'success');
         render();
@@ -2212,10 +2254,26 @@ Tugas Anda:
       if (formAddDataset) {
         formAddDataset.onsubmit = (e) => {
           e.preventDefault();
+          const urlVal = (document.getElementById('input-ds-url')?.value || '').trim();
+          const sheetVal = (document.getElementById('input-ds-sheetname')?.value || '').trim();
+          let sourceMeta = null;
+          if (urlVal) {
+            try {
+              const parsedUrl = parseGoogleSheetUrl(urlVal);
+              sourceMeta = {
+                sourceType: 'gsheet_url',
+                sourceUrl: urlVal,
+                spreadsheetId: parsedUrl.spreadsheetId,
+                sheetName: sheetVal || parsedUrl.gid || '',
+                gid: parsedUrl.gid || ''
+              };
+            } catch (_) {}
+          }
           saveNewDataset(
             document.getElementById('input-ds-name').value,
             document.getElementById('input-ds-desc').value,
-            document.getElementById('input-ds-raw').value
+            document.getElementById('input-ds-raw').value,
+            sourceMeta
           );
         };
       }
