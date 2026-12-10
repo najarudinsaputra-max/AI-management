@@ -189,8 +189,26 @@
       activeModal: null, // 'add-dataset' | 'view-dataset' | 'confirm-delete' | null
       viewingDataset: null,
       deleteTarget: null,
+      deviceLabel: detectDeviceLabel(),
       toast: null
     };
+
+    // Deteksi jenis perangkat & sistem operasi secara presisi
+    function detectDeviceLabel() {
+      const ua = navigator.userAgent || '';
+      const platform = navigator.platform || '';
+      if (/iPad/i.test(ua)) return 'iPadOS';
+      if (/iPhone|iPod/i.test(ua)) return 'iPhone (iOS)';
+      if (/Android/i.test(ua)) {
+        const match = ua.match(/Android\s+([0-9.]+)/i);
+        return match ? `Android ${match[1]}` : 'Android';
+      }
+      if (/CrOS/i.test(ua)) return 'ChromeOS';
+      if (/Mac/i.test(platform) || /Macintosh/i.test(ua)) return 'macOS';
+      if (/Win/i.test(platform) || /Windows/i.test(ua)) return 'Windows PC';
+      if (/Linux/i.test(platform)) return 'Linux';
+      return 'perangkat Anda';
+    }
 
     // Suntikkan data dummy in-memory HANYA JIKA IS_PREVIEW === true (Maksimal 1-2 data per koleksi)
     if (IS_PREVIEW) {
@@ -1265,7 +1283,7 @@ Tugas Anda:
       if (!state.deferredInstallPrompt) return '';
       return `
         <div class="bg-indigo-600 text-white text-xs px-4 py-2.5 flex items-center justify-between gap-3">
-          <span>Pasang <strong>${escapeHtml(state.settings.appName)}</strong> ke layar utama perangkat Anda.</span>
+          <span>Pasang <strong>${escapeHtml(state.settings.appName)}</strong> ke layar utama <strong>${escapeHtml(state.deviceLabel)}</strong>.</span>
           <button id="btn-install-pwa" class="bg-white text-indigo-600 font-semibold px-3 py-1 rounded-lg hover:bg-indigo-50 transition shrink-0">
             Install Aplikasi
           </button>
@@ -2051,6 +2069,15 @@ Tugas Anda:
           render();
         };
       });
+
+      // Tombol Buka Modal Tambah Database
+      const btnOpenAddDataset = document.getElementById('btn-open-add-dataset');
+      if (btnOpenAddDataset) {
+        btnOpenAddDataset.onclick = () => {
+          state.activeModal = 'add-dataset';
+          render();
+        };
+      }
 
       // AI Assistant: Target Database Select, Quick Prompts, Chat Submit, Copy & Export
       const selectTargetDb = document.getElementById('select-target-db');
