@@ -391,19 +391,11 @@
       return { spreadsheetId: idMatch[1], gid };
     }
 
-    // Ambil dan konversi data Google Spreadsheet via export CSV / XLSX
-    async function fetchGoogleSheetData(rawUrl, sheetNameInput = '') {
+    // Ambil, konversi, dan kembalikan struktur { columns, rows, sheetName, spreadsheetId, gid } dari URL Spreadsheet
+    async function extractGoogleSheetDataset(rawUrl, sheetNameInput = '') {
       const { spreadsheetId, gid } = parseGoogleSheetUrl(rawUrl);
-      const statusEl = document.getElementById('url-fetch-status');
-      const rawTextarea = document.getElementById('input-ds-raw');
-      const nameInput = document.getElementById('input-ds-name');
 
-      if (statusEl) {
-        statusEl.className = 'text-[11px] text-indigo-600 font-medium mt-1';
-        statusEl.textContent = 'Mengambil data dari Google Spreadsheet...';
-      }
-
-      // 1. Jika ada SheetJS & nama sheet spesifik atau file xlsx export tersedia, coba ambil format xlsx export
+      // 1. Coba ambil via format export xlsx + SheetJS
       if (typeof XLSX !== 'undefined') {
         const xlsxUrl = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(spreadsheetId)}/export?format=xlsx`;
         try {
@@ -421,7 +413,6 @@
                 }
                 chosenSheet = exact;
               } else if (gid) {
-                // Cocokkan sheet berdasarkan gid jika memungkinkan (urutan/id)
                 const wsByGid = Object.values(workbook.Sheets).find(ws => String(ws['!id'] || '') === gid);
                 if (wsByGid) {
                   const foundKey = Object.keys(workbook.Sheets).find(k => workbook.Sheets[k] === wsByGid);
@@ -444,7 +435,9 @@
                 .map(row => {
                   const obj = {};
                   headers.forEach((col, cIdx) => {
-                    obj[col] = row[cIdx] !== undefined ? row[cIdx] : '';
+                    const rawVal = row[cIdx] !== undefined ? row[cIdx] : '';
+                    const numVal = Number(rawVal);
+                    obj[col] = (rawVal !== '' && !isNaN(numVal)) ? numVal : rawVal;
                   });
                   return obj;
                 });
@@ -453,24 +446,19 @@
                 throw new Error(`Sheet "${chosenSheet}" tidak memiliki isi baris data.`);
               }
 
-              if (rawTextarea) rawTextarea.value = JSON.stringify(rows, null, 2);
-              if (nameInput && !nameInput.value.trim()) {
-                nameInput.value = chosenSheet;
-              }
-              if (statusEl) {
-                statusEl.className = 'text-[11px] text-emerald-600 font-medium mt-1';
-                statusEl.textContent = `Berhasil memuat ${rows.length} baris & ${headers.length} kolom dari sheet "${chosenSheet}".`;
-              }
-              showToast(`Data dari Google Spreadsheet (${chosenSheet}) berhasil dimuat!`, 'success');
-              return;
+              return {
+                columns: headers,
+                rows,
+                sheetName: chosenSheet,
+                spreadsheetId,
+                gid
+              };
             }
           }
         } catch (xlsxErr) {
-          // Jika nama sheet spesifik tidak ditemukan, lempar error agar admin tahu
           if (xlsxErr.message && xlsxErr.message.includes('tidak ditemukan')) {
             throw xlsxErr;
           }
-          // Selain itu fallback ke export CSV
         }
       }
 
@@ -493,15 +481,112 @@
       }
 
       const { columns, rows } = parseInputData(csvText);
-      if (rawTextarea) rawTextarea.value = JSON.stringify(rows, null, 2);
+      return {
+        columns,
+        rows,
+        sheetName: sheetNameInput.trim() || `Spreadsheet_${spreadsheetId.slice(0, 6)}`,
+        spreadsheetId,
+        gid
+      };
+    }
+
+    // Ambil dan tampilkan pratinjau data Google Spreadsheet ke form modal
+    async function fetchGoogleSheetData(rawUrl, sheetNameInput = '') {
+      const statusEl = document.getElementById('url-fetch-status');
+      const rawTextarea = document.getElementById('input-ds-raw');
+      const nameInput = document.getElementById('input-ds-name');
+
+      if (statusEl) {
+        statusEl.className = 'text-[11px] text-indigo-600 font-medium mt-1';
+        statusEl.textContent = 'Mengambil dan mengonversi data dari Google Spreadsheet...';
+      }
+
+      const extracted = await extractGoogleSheetDataset(rawUrl, sheetNameInput);
+
+      if (rawTextarea) rawTextarea.value = JSON.stringify(extracted.rows, null, 2);
       if (nameInput && !nameInput.value.trim()) {
-        nameInput.value = sheetNameInput.trim() || `Spreadsheet_${spreadsheetId.slice(0, 6)}`;
+        nameInput.value = extracted.sheetName;
       }
       if (statusEl) {
         statusEl.className = 'text-[11px] text-emerald-600 font-medium mt-1';
-        statusEl.textContent = `Berhasil memuat ${rows.length} baris & ${columns.length} kolom via URL Spreadsheet.`;
+        statusEl.textContent = `Berhasil mengonversi ${extracted.rows.length} baris & ${extracted.columns.length} kolom dari sheet "${extracted.sheetName}".`;
       }
-      showToast('Data dari URL Spreadsheet berhasil dimuat!', 'success');
+      showToast(`Data dari Google Spreadsheet (${extracted.sheetName}) berhasil dikonversi!`, 'success');
+      return extracted;
+    }
+
+    // Konversi langsung data dari URL Google Spreadsheet dan simpan ke basis data aplikasi
+    async function importGoogleSheetToDatabase(rawUrl, sheetNameInput = '', customName = '', customDesc = '') {
+      const extracted = await extractGoogleSheetDataset(rawUrl, sheetNameInput);
+      const finalName = (customName || '').trim() || extracted.sheetName;
+      const finalDesc = (customDesc || '').trim() || `Diimpor otomatis dari URL Spreadsheet (${extracted.spreadsheetId})`;
+      const sourceMeta = {
+        sourceType: 'gsheet_url',
+        sourceUrl: rawUrl.trim(),
+        spreadsheetId: extracted.spreadsheetId,
+        sheetName: extracted.sheetName,
+        gid: extracted.gid || ''
+      };
+
+      if (IS_PREVIEW) {
+        state.datasets.unshift({
+          id: 'dummy-db-' + Date.now(),
+          name: finalName,
+          description: finalDesc,
+          columns: extracted.columns,
+          rows: extracted.rows,
+          isActive: true,
+          ...sourceMeta
+        });
+        state.activeModal = null;
+        showToast(`Database "${finalName}" (${extracted.rows.length} baris) berhasil masuk ke basis data!`, 'success');
+        render();
+        return;
+      }
+
+      await addDoc(collection(db, 'datasets'), {
+        name: finalName,
+        description: finalDesc,
+        columns: extracted.columns,
+        rowsJson: JSON.stringify(extracted.rows),
+        isActive: true,
+        ...sourceMeta,
+        updatedAt: serverTimestamp()
+      });
+      state.activeModal = null;
+      showToast(`Database "${finalName}" berhasil dikonversi & disimpan ke Firestore!`, 'success');
+      render();
+    }
+
+    // Sinkronisasi ulang database yang berasal dari URL Google Spreadsheet
+    async function syncDatasetFromUrl(datasetId) {
+      const target = state.datasets.find(d => d.id === datasetId);
+      if (!target || !target.sourceUrl) {
+        showToast('Database ini tidak memiliki URL sumber Google Spreadsheet.', 'error');
+        return;
+      }
+
+      try {
+        showToast(`Menyinkronkan "${target.name}" dari URL Spreadsheet...`, 'info');
+        const extracted = await extractGoogleSheetDataset(target.sourceUrl, target.sheetName || '');
+
+        if (IS_PREVIEW) {
+          target.columns = extracted.columns;
+          target.rows = extracted.rows;
+          showToast(`"${target.name}" berhasil disinkronkan (${extracted.rows.length} baris).`, 'success');
+          render();
+          return;
+        }
+
+        await updateDoc(doc(db, 'datasets', datasetId), {
+          columns: extracted.columns,
+          rowsJson: JSON.stringify(extracted.rows),
+          updatedAt: serverTimestamp()
+        });
+        showToast(`"${target.name}" berhasil diperbarui dari URL Spreadsheet!`, 'success');
+      } catch (err) {
+        showToast('Gagal sinkronisasi URL: ' + err.message, 'error');
+      }
     }
 
     // =========================================================================
@@ -532,7 +617,12 @@
             description: d.description || '',
             columns: Array.isArray(d.columns) ? d.columns : [],
             rows: parsedRows,
-            isActive: d.isActive !== false
+            isActive: d.isActive !== false,
+            sourceType: d.sourceType || 'manual',
+            sourceUrl: d.sourceUrl || '',
+            spreadsheetId: d.spreadsheetId || '',
+            sheetName: d.sheetName || '',
+            gid: d.gid || ''
           };
         });
         render();
@@ -1426,6 +1516,7 @@ Tugas Anda:
                       <div>
                         <h3 class="text-base font-bold text-slate-900">${escapeHtml(ds.name)}</h3>
                         <p class="text-xs text-slate-500 mt-0.5">${escapeHtml(ds.description || 'Tidak ada deskripsi.')}</p>
+                        ${ds.sourceUrl ? `<p class="text-[11px] text-indigo-600 mt-1 truncate max-w-xs">Sumber URL: ${escapeHtml(ds.sheetName || ds.spreadsheetId || 'Google Sheet')}</p>` : ''}
                       </div>
                       <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold ${ds.isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}">
                         ${ds.isActive ? 'Aktif' : 'Nonaktif'}
@@ -1442,9 +1533,14 @@ Tugas Anda:
                     </div>
                   </div>
 
-                  <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                  <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
                     <span class="text-xs font-semibold text-indigo-600">${ds.rows.length} Baris Data</span>
-                    <div class="flex items-center gap-1.5">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      ${ds.sourceUrl ? `
+                        <button type="button" data-sync-dataset="${escapeHtml(ds.id)}" class="px-2.5 py-1.5 text-xs font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-lg transition">
+                          Sync URL
+                        </button>
+                      ` : ''}
                       <button type="button" data-view-dataset="${escapeHtml(ds.id)}" class="px-2.5 py-1.5 text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-lg transition">
                         Lihat & Edit Isi
                       </button>
@@ -1611,10 +1707,15 @@ Tugas Anda:
                     />
                   </div>
                   <div class="flex items-center justify-between gap-2">
-                    <p id="url-fetch-status" class="text-[11px] text-slate-500">Tempel link spreadsheet lalu klik Muat Data.</p>
-                    <button type="button" id="btn-fetch-gsheet-url" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition shrink-0">
-                      Muat dari URL
-                    </button>
+                    <p id="url-fetch-status" class="text-[11px] text-slate-500">Tempel link spreadsheet lalu klik Pratinjau atau Konversi & Simpan.</p>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                      <button type="button" id="btn-fetch-gsheet-url" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 transition">
+                        Pratinjau
+                      </button>
+                      <button type="button" id="btn-convert-save-gsheet-url" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition">
+                        Konversi & Simpan DB
+                      </button>
+                    </div>
                   </div>
                 </div>
 
@@ -1937,39 +2038,7 @@ Tugas Anda:
         };
       }
 
-      document.querySelectorAll('[data-copy-msg]').forEach(btn => {
-        btn.onclick = () => {
-          const msg = state.chatMessages[Number(btn.getAttribute('data-copy-msg'))];
-          if (!msg) return;
-          let copyText = msg.text || '';
-          if (msg.tableHeaders?.length && msg.tableRows?.length) {
-            const headerLine = msg.tableHeaders.join('\t');
-            const bodyLines = msg.tableRows.map(r => msg.tableHeaders.map(h => r[h] ?? '').join('\t'));
-            copyText += '\n\n' + [headerLine, ...bodyLines].join('\n');
-          }
-          copyToClipboard(copyText);
-        };
-      });
-
-      document.querySelectorAll('[data-export-msg]').forEach(btn => {
-        btn.onclick = () => {
-          const msg = state.chatMessages[Number(btn.getAttribute('data-export-msg'))];
-          if (msg?.tableHeaders?.length && msg?.tableRows?.length) {
-            downloadCsv(msg.tableHeaders, msg.tableRows);
-          }
-        };
-      });
-
-      // Admin: Open Add Dataset Modal
-      const btnOpenAddDataset = document.getElementById('btn-open-add-dataset');
-      if (btnOpenAddDataset) {
-        btnOpenAddDataset.onclick = () => {
-          state.activeModal = 'add-dataset';
-          render();
-        };
-      }
-
-      // Admin: Fetch Data from Google Spreadsheet URL
+      // Admin: Fetch Data from Google Spreadsheet URL (Pratinjau & Konversi Langsung ke DB)
       const btnFetchGsheetUrl = document.getElementById('btn-fetch-gsheet-url');
       if (btnFetchGsheetUrl) {
         btnFetchGsheetUrl.onclick = async () => {
@@ -1988,10 +2057,42 @@ Tugas Anda:
             showToast(err.message, 'error');
           } finally {
             btnFetchGsheetUrl.disabled = false;
-            btnFetchGsheetUrl.textContent = 'Muat dari URL';
+            btnFetchGsheetUrl.textContent = 'Pratinjau';
           }
         };
       }
+
+      const btnConvertSaveGsheetUrl = document.getElementById('btn-convert-save-gsheet-url');
+      if (btnConvertSaveGsheetUrl) {
+        btnConvertSaveGsheetUrl.onclick = async () => {
+          const urlVal = document.getElementById('input-ds-url')?.value || '';
+          const sheetVal = document.getElementById('input-ds-sheetname')?.value || '';
+          const customName = document.getElementById('input-ds-name')?.value || '';
+          const customDesc = document.getElementById('input-ds-desc')?.value || '';
+          const statusEl = document.getElementById('url-fetch-status');
+
+          btnConvertSaveGsheetUrl.disabled = true;
+          btnConvertSaveGsheetUrl.textContent = 'Mengonversi...';
+          try {
+            await importGoogleSheetToDatabase(urlVal, sheetVal, customName, customDesc);
+          } catch (err) {
+            if (statusEl) {
+              statusEl.className = 'text-[11px] text-rose-600 font-medium mt-1';
+              statusEl.textContent = err.message;
+            }
+            showToast(err.message, 'error');
+          } finally {
+            if (document.getElementById('btn-convert-save-gsheet-url')) {
+              btnConvertSaveGsheetUrl.disabled = false;
+              btnConvertSaveGsheetUrl.textContent = 'Konversi & Simpan DB';
+            }
+          }
+        };
+      }
+
+      document.querySelectorAll('[data-sync-dataset]').forEach(btn => {
+        btn.onclick = () => syncDatasetFromUrl(btn.getAttribute('data-sync-dataset'));
+      });
 
       // Admin: File Upload Excel (.xlsx/.xls) & CSV/JSON helper inside Modal
       const btnTriggerFile = document.getElementById('btn-trigger-file');
