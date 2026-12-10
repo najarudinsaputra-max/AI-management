@@ -1,0 +1,2003 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#4F46E5" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>AI Database Assistant</title>
+
+  <!-- PWA Web App Manifest via Data URI -->
+  <link rel="manifest" id="pwa-manifest" href='data:application/manifest+json;charset=utf-8,%7B%22name%22%3A%22AI%20Database%20Assistant%22%2C%22short_name%22%3A%22AI%20DB%22%2C%22start_url%22%3A%22.%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%23F8FAFC%22%2C%22theme_color%22%3A%22%234F46E5%22%2C%22icons%22%3A%5B%7B%22src%22%3A%22data%3Aimage%2Fsvg%2Bxml%3Butf8%2C%253Csvg%2520xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%2520viewBox%3D%270%200%20512%20512%27%253E%253Crect%2520width%3D%27512%27%2520height%3D%27512%27%2520rx%3D%27112%27%2520fill%3D%27%25234F46E5%27%2F%253E%253Cpath%2520d%3D%27M144%20176h224v48H144zm0%2080h160v48H144zm0%2080h224v48H144z%27%2520fill%3D%27%2523FFFFFF%27%2F%253E%253Ccircle%2520cx%3D%27368%27%2520cy%3D%27280%27%2520r%3D%2736%27%2520fill%3D%27%252338BDF8%27%2F%253E%253C%2Fsvg%253E%22%2C%22sizes%22%3A%22512x512%22%2C%22type%22%3A%22image%2Fsvg%2Bxml%22%7D%5D%7D' />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- SheetJS untuk membaca file Excel (.xlsx / .xls) -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <style>
+    /* Reset & Full Page Override untuk Blogger / Web Hosting */
+    html, body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #F8FAFC;
+      color: #0F172A;
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    #app-root {
+      position: relative;
+      z-index: 9999;
+      min-height: 100vh;
+      background: linear-gradient(135deg, #F8FAFC 0%, #EEF2FF 50%, #F8FAFC 100%);
+    }
+
+    /* Glassmorphism Utilities */
+    .glass-panel {
+      background: rgba(255, 255, 255, 0.85);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(226, 232, 240, 0.9);
+    }
+
+    .glass-nav {
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-color: rgba(226, 232, 240, 0.95);
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94A3B8;
+    }
+
+    /* Animasi Halus */
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in {
+      animation: fadeIn 0.25s ease-out forwards;
+    }
+  </style>
+</head>
+<body>
+  <div id="app-root"></div>
+
+  <!-- Firebase & Application Module -->
+  <script type="module">
+    // KONFIGURASI APLIKASI
+    const IS_PREVIEW = fasle; // Ubah menjadi false SAAT DEPLOY / PUBLISH agar terhubung murni ke Firebase tanpa data dummy
+
+    // PASTE FIREBASE CONFIG ANDA DI SINI
+    const firebaseConfig = {
+      apiKey: "AIzaSyCoQxcoU9B4aCljj2RycUwj1kI5GZvq-J4",
+  authDomain: "ai-management-80cfb.firebaseapp.com",
+  projectId: "ai-management-80cfb",
+  storageBucket: "ai-management-80cfb.firebasestorage.app",
+  messagingSenderId: "122437520305",
+  appId: "1:122437520305:web:7d832c7e5df403f2efcb90"
+    };
+
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import {
+      getAuth,
+      signInWithEmailAndPassword,
+      signOut,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore,
+      collection,
+      doc,
+      getDoc,
+      getDocs,
+      addDoc,
+      setDoc,
+      updateDoc,
+      deleteDoc,
+      onSnapshot,
+      serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================================
+    // 1. REGISTRASI SERVICE WORKER (PWA 1 FILE VIA BLOB)
+    // =========================================================================
+    if ('serviceWorker' in navigator) {
+      const swCode = `
+        const CACHE_NAME = 'ai-db-assistant-v1';
+        self.addEventListener('install', (e) => {
+          self.skipWaiting();
+        });
+        self.addEventListener('activate', (e) => {
+          e.waitUntil(clients.claim());
+        });
+        self.addEventListener('fetch', (e) => {
+          if (e.request.method !== 'GET') return;
+          e.respondWith(
+            fetch(e.request).catch(() => new Response('Offline mode aktif. Periksa koneksi internet Anda.', {
+              headers: { 'Content-Type': 'text/plain; charset=utf-8' }
+            }))
+          );
+        });
+      `;
+      try {
+        const swBlob = new Blob([swCode], { type: 'application/javascript' });
+        const swUrl = URL.createObjectURL(swBlob);
+        navigator.serviceWorker.register(swUrl).catch(() => {});
+      } catch (err) {
+        // Abaikan jika browser membatasi blob SW pada iframe preview
+      }
+    }
+
+    // =========================================================================
+    // 2. INISIALISASI FIREBASE (HANYA SAAT IS_PREVIEW === false)
+    // =========================================================================
+    let app = null;
+    let auth = null;
+    let db = null;
+
+    if (!IS_PREVIEW) {
+      app = initializeApp(firebaseConfig);
+      auth = getAuth(app);
+      db = getFirestore(app);
+    }
+
+    // =========================================================================
+    // 3. STATE APLIKASI & PEMISAHAN DATA DUMMY STRICT DUAL-MODE
+    // =========================================================================
+    const state = {
+      currentUser: null, // { id, name, usernameOrEmail, role: 'admin' | 'user' }
+      loginTab: 'user',  // 'user' | 'admin'
+      activeMenu: 'assistant', // 'assistant' | 'databases' | 'settings'
+      selectedDatasetId: 'ALL',
+      chatMessages: [],
+      isAiLoading: false,
+      deferredInstallPrompt: null,
+      unsubscribers: [],
+
+      // Koleksi Data Utama
+      datasets: [],
+      users: [],
+      chatLogs: [],
+      settings: {
+        appName: 'AI Database Assistant',
+        geminiApiKey: '',
+        systemInstruction: 'Anda adalah asisten analis data profesional. Jawab pertanyaan berdasarkan database yang diberikan secara akurat, ringkas, dan jelas dalam Bahasa Indonesia.'
+      },
+
+      // Modal & UI States
+      activeModal: null, // 'add-dataset' | 'view-dataset' | 'confirm-delete' | null
+      viewingDataset: null,
+      deleteTarget: null,
+      toast: null
+    };
+
+    // Suntikkan data dummy in-memory HANYA JIKA IS_PREVIEW === true (Maksimal 1-2 data per koleksi)
+    if (IS_PREVIEW) {
+      state.users = [
+        {
+          id: 'dummy-user-1',
+          username: 'staf',
+          password: '123',
+          fullName: 'Budi Santoso (Staf)',
+          isActive: true
+        }
+      ];
+
+      state.datasets = [
+        {
+          id: 'dummy-db-1',
+          name: 'Data Penjualan Q4',
+          description: 'Rekap transaksi penjualan produk per wilayah dan sales.',
+          columns: ['Tanggal', 'Produk', 'Kategori', 'Qty', 'Total_Rp', 'Sales'],
+          rows: [
+            { Tanggal: '2026-10-05', Produk: 'Laptop Pro 14', Kategori: 'Elektronik', Qty: 3, Total_Rp: 45000000, Sales: 'Andi' },
+            { Tanggal: '2026-10-12', Produk: 'Kursi Ergonomis', Kategori: 'Furnitur', Qty: 5, Total_Rp: 12500000, Sales: 'Siti' },
+            { Tanggal: '2026-11-02', Produk: 'Monitor 27 Inch', Kategori: 'Elektronik', Qty: 4, Total_Rp: 16000000, Sales: 'Andi' }
+          ],
+          isActive: true
+        },
+        {
+          id: 'dummy-db-2',
+          name: 'Stok Gudang Pusat',
+          description: 'Data ketersediaan stok barang saat ini di gudang utama.',
+          columns: ['Kode_SKU', 'Nama_Barang', 'Stok_Tersedia', 'Lokasi_Rak'],
+          rows: [
+            { Kode_SKU: 'EL-001', Nama_Barang: 'Laptop Pro 14', Stok_Tersedia: 12, Lokasi_Rak: 'A1' },
+            { Kode_SKU: 'FN-004', Nama_Barang: 'Kursi Ergonomis', Stok_Tersedia: 4, Lokasi_Rak: 'B3' }
+          ],
+          isActive: true
+        }
+      ];
+
+      state.chatLogs = [
+        {
+          id: 'dummy-log-1',
+          username: 'staf',
+          role: 'user',
+          datasetTarget: 'Semua Database',
+          question: 'Tampilkan semua data penjualan kategori Elektronik',
+          answerSummary: 'Ditemukan 2 transaksi untuk kategori Elektronik dengan total nilai Rp 61.000.000.'
+        }
+      ];
+    }
+
+    // Event PWA Install Prompt
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      state.deferredInstallPrompt = e;
+      render();
+    });
+
+    // =========================================================================
+    // 4. HELPER UTILITIES (CSV PARSER, EXPORT, CLIPBOARD, TOAST)
+    // =========================================================================
+    function showToast(message, type = 'info') {
+      state.toast = { message, type };
+      render();
+      setTimeout(() => {
+        if (state.toast && state.toast.message === message) {
+          state.toast = null;
+          render();
+        }
+      }, 3500);
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function parseInputData(rawText) {
+      const trimmed = rawText.trim();
+      if (!trimmed) throw new Error('Data tidak boleh kosong.');
+
+      // Coba parse sebagai JSON Array terlebih dahulu
+      if (trimmed.startsWith('[')) {
+        const parsed = JSON.parse(trimmed);
+        if (!Array.isArray(parsed) || parsed.length === 0) {
+          throw new Error('Format JSON harus berupa array objek yang tidak kosong.');
+        }
+        const columns = Object.keys(parsed[0]);
+        return { columns, rows: parsed };
+      }
+
+      // Parse sebagai CSV / TSV (mendukung koma, titik koma, atau tab)
+      const lines = trimmed.split(/\r?\n/).filter((line) => line.trim() !== '');
+      if (lines.length < 2) {
+        throw new Error('Data minimal harus memiliki 1 baris header kolom dan 1 baris isi data.');
+      }
+
+      const firstLine = lines[0];
+      const delimiter = firstLine.includes('\t') ? '\t' : (firstLine.includes(';') ? ';' : ',');
+
+      const splitCsvLine = (line) => {
+        const result = [];
+        let current = '';
+        let inQuotes = false;
+        for (let i = 0; i < line.length; i++) {
+          const char = line[i];
+          if (char === '"') {
+            inQuotes = !inQuotes;
+          } else if (char === delimiter && !inQuotes) {
+            result.push(current.trim());
+            current = '';
+          } else {
+            current += char;
+          }
+        }
+        result.push(current.trim());
+        return result.map(val => val.replace(/^"|"$/g, ''));
+      };
+
+      const columns = splitCsvLine(lines[0]).filter(Boolean);
+      if (columns.length === 0) throw new Error('Header kolom tidak valid.');
+
+      const rows = [];
+      for (let i = 1; i < lines.length; i++) {
+        const values = splitCsvLine(lines[i]);
+        const rowObj = {};
+        columns.forEach((col, idx) => {
+          const rawVal = values[idx] !== undefined ? values[idx] : '';
+          const numVal = Number(rawVal);
+          rowObj[col] = (rawVal !== '' && !isNaN(numVal)) ? numVal : rawVal;
+        });
+        rows.push(rowObj);
+      }
+
+      return { columns, rows };
+    }
+
+    function copyToClipboard(text) {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast('Hasil berhasil disalin ke clipboard!', 'success');
+      } catch (err) {
+        showToast('Gagal menyalin teks.', 'error');
+      }
+      document.body.removeChild(textarea);
+    }
+
+    function downloadCsv(headers, rows, filename = 'hasil_analisis_ai.csv') {
+      const escapeCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+      const csvLines = [
+        headers.map(escapeCsv).join(','),
+        ...rows.map(row => headers.map(h => escapeCsv(row[h])).join(','))
+      ];
+      const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('File CSV berhasil diunduh!', 'success');
+    }
+
+    // =========================================================================
+    // 5. SINKRONISASI FIRESTORE REAL-TIME (SAAT IS_PREVIEW === false)
+    // =========================================================================
+    function clearFirestoreListeners() {
+      state.unsubscribers.forEach(unsub => unsub());
+      state.unsubscribers = [];
+    }
+
+    async function initFirestoreSubscriptions() {
+      if (IS_PREVIEW || !db) return;
+      clearFirestoreListeners();
+
+      // 1. Listen Datasets
+      const unsubDatasets = onSnapshot(collection(db, 'datasets'), (snapshot) => {
+        state.datasets = snapshot.docs.map(docSnap => {
+          const d = docSnap.data();
+          let parsedRows = [];
+          if (Array.isArray(d.rows)) {
+            parsedRows = d.rows;
+          } else if (typeof d.rowsJson === 'string') {
+            try { parsedRows = JSON.parse(d.rowsJson); } catch (e) { parsedRows = []; }
+          }
+          return {
+            id: docSnap.id,
+            name: d.name || 'Tanpa Nama',
+            description: d.description || '',
+            columns: Array.isArray(d.columns) ? d.columns : [],
+            rows: parsedRows,
+            isActive: d.isActive !== false
+          };
+        });
+        render();
+      }, (err) => {
+        showToast('Gagal memuat datasets: ' + err.message, 'error');
+      });
+      state.unsubscribers.push(unsubDatasets);
+
+      // 2. Listen Settings (doc: settings/config)
+      const unsubSettings = onSnapshot(doc(db, 'settings', 'config'), (docSnap) => {
+        if (docSnap.exists()) {
+          const s = docSnap.data();
+          state.settings = {
+            appName: s.appName || 'AI Database Assistant',
+            geminiApiKey: s.geminiApiKey || '',
+            systemInstruction: s.systemInstruction || state.settings.systemInstruction
+          };
+          document.title = state.settings.appName;
+          render();
+        }
+      }, () => {});
+      state.unsubscribers.push(unsubSettings);
+
+      // 3. Listen Users & Chat Logs (Khusus Admin)
+      if (state.currentUser?.role === 'admin') {
+        const unsubUsers = onSnapshot(collection(db, 'users'), (snapshot) => {
+          state.users = snapshot.docs.map(docSnap => ({
+            id: docSnap.id,
+            ...docSnap.data()
+          }));
+          render();
+        }, (err) => {
+          showToast('Gagal memuat daftar pengguna: ' + err.message, 'error');
+        });
+        state.unsubscribers.push(unsubUsers);
+
+        const unsubLogs = onSnapshot(collection(db, 'chat_logs'), (snapshot) => {
+          state.chatLogs = snapshot.docs.map(docSnap => ({
+            id: docSnap.id,
+            ...docSnap.data()
+          }));
+          render();
+        }, () => {});
+        state.unsubscribers.push(unsubLogs);
+      }
+    }
+
+    // =========================================================================
+    // 6. LOGIKA AUTENTIKASI HYBRID (ADMIN VIA FIREBASE AUTH, USER VIA FIRESTORE)
+    // =========================================================================
+    async function handleAdminLogin(email, password) {
+      if (!email || !password) {
+        showToast('Email dan password Admin wajib diisi.', 'error');
+        return;
+      }
+
+      if (IS_PREVIEW) {
+        if (email.trim() === 'admin@demo.com' && password === 'admin123') {
+          state.currentUser = {
+            id: 'preview-admin',
+            name: 'Administrator Demo',
+            usernameOrEmail: 'admin@demo.com',
+            role: 'admin'
+          };
+          state.activeMenu = 'assistant';
+          showToast('Berhasil masuk sebagai Admin (Mode Preview).', 'success');
+          render();
+        } else {
+          showToast('Kredensial Admin demo salah. Gunakan admin@demo.com / admin123', 'error');
+        }
+        return;
+      }
+
+      try {
+        const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+        state.currentUser = {
+          id: cred.user.uid,
+          name: cred.user.email.split('@')[0],
+          usernameOrEmail: cred.user.email,
+          role: 'admin'
+        };
+        state.activeMenu = 'assistant';
+        await initFirestoreSubscriptions();
+        showToast('Selamat datang, Admin!', 'success');
+        render();
+      } catch (err) {
+        showToast('Login Admin gagal: Periksa email & password Anda.', 'error');
+      }
+    }
+
+    async function handleUserLogin(username, password) {
+      if (!username || !password) {
+        showToast('Username dan password wajib diisi.', 'error');
+        return;
+      }
+
+      if (IS_PREVIEW) {
+        const found = state.users.find(
+          u => u.username.toLowerCase() === username.trim().toLowerCase() && u.password === password
+        );
+        if (!found) {
+          showToast('Username atau password salah. Gunakan staf / 123', 'error');
+          return;
+        }
+        if (!found.isActive) {
+          showToast('Akun Anda sedang dinonaktifkan oleh Admin.', 'error');
+          return;
+        }
+        state.currentUser = {
+          id: found.id,
+          name: found.fullName || found.username,
+          usernameOrEmail: found.username,
+          role: 'user'
+        };
+        state.activeMenu = 'assistant';
+        showToast(`Selamat datang, ${state.currentUser.name}!`, 'success');
+        render();
+        return;
+      }
+
+      // Mode Produksi: Validasi langsung ke koleksi 'users' di Firestore
+      try {
+        const snap = await getDocs(collection(db, 'users'));
+        let matchedUser = null;
+        snap.forEach((docSnap) => {
+          const data = docSnap.data();
+          if (
+            data.username &&
+            data.username.toLowerCase() === username.trim().toLowerCase() &&
+            data.password === password
+          ) {
+            matchedUser = { id: docSnap.id, ...data };
+          }
+        });
+
+        if (!matchedUser) {
+          showToast('Username atau password tidak ditemukan.', 'error');
+          return;
+        }
+        if (matchedUser.isActive === false) {
+          showToast('Akun Anda telah dinonaktifkan oleh Admin.', 'error');
+          return;
+        }
+
+        state.currentUser = {
+          id: matchedUser.id,
+          name: matchedUser.fullName || matchedUser.username,
+          usernameOrEmail: matchedUser.username,
+          role: 'user'
+        };
+        state.activeMenu = 'assistant';
+        await initFirestoreSubscriptions();
+        showToast(`Selamat datang, ${state.currentUser.name}!`, 'success');
+        render();
+      } catch (err) {
+        showToast('Terjadi kesalahan saat memverifikasi akun: ' + err.message, 'error');
+      }
+    }
+
+    async function handleLogout() {
+      clearFirestoreListeners();
+      if (!IS_PREVIEW && auth && auth.currentUser) {
+        try { await signOut(auth); } catch (e) {}
+      }
+      state.currentUser = null;
+      state.chatMessages = [];
+      state.activeMenu = 'assistant';
+      showToast('Anda telah keluar dari sesi.', 'info');
+      render();
+    }
+
+    // =========================================================================
+    // 7. PEMROSESAN AI ASSISTANT (GEMINI API + FALLBACK ANALYZER PREVIEW)
+    // =========================================================================
+    async function askAiAssistant(question) {
+      const cleanQ = question.trim();
+      if (!cleanQ || state.isAiLoading) return;
+
+      const activeDatasets = state.datasets.filter(d => d.isActive);
+      const targetDatasets = state.selectedDatasetId === 'ALL'
+        ? activeDatasets
+        : activeDatasets.filter(d => d.id === state.selectedDatasetId);
+
+      const targetLabel = state.selectedDatasetId === 'ALL'
+        ? 'Semua Database Aktif'
+        : (targetDatasets[0]?.name || 'Database Terpilih');
+
+      state.chatMessages.push({
+        id: 'msg-' + Date.now(),
+        sender: 'user',
+        text: cleanQ,
+        targetLabel,
+        timestamp: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+      });
+
+      state.isAiLoading = true;
+      render();
+      scrollChatToBottom();
+
+      try {
+        if (targetDatasets.length === 0) {
+          throw new Error('Belum ada database aktif yang tersedia. Silakan minta Admin menambahkan atau mengaktifkan database.');
+        }
+
+        let aiResult = null;
+        const apiKey = (state.settings.geminiApiKey || '').trim();
+
+        if (apiKey) {
+          // Panggil Gemini API (gemini-3-flash-preview) dengan Structured JSON Output
+          const datasetContext = targetDatasets.map(ds => ({
+            nama_database: ds.name,
+            deskripsi: ds.description,
+            kolom: ds.columns,
+            data_baris: ds.rows.slice(0, 150) // Batasi agar efisien token
+          }));
+
+          const promptPayload = `
+Pertanyaan Pengguna: "${cleanQ}"
+
+Data Sumber Tersedia (JSON):
+${JSON.stringify(datasetContext)}
+
+Tugas Anda:
+1. Analisis data di atas untuk menjawab pertanyaan pengguna secara tepat, menghitung total/rata-rata/filter jika diminta.
+2. Kembalikan respons HANYA dalam struktur JSON dengan properti:
+   - "answer": Penjelasan jawaban lengkap dan mudah dibaca dalam Bahasa Indonesia.
+   - "tableHeaders": Array nama kolom jika hasil relevan ditampilkan dalam bentuk tabel (kosongkan [] jika tidak perlu tabel).
+   - "tableRows": Array objek baris data yang sesuai dengan "tableHeaders" (kosongkan [] jika tidak perlu tabel).
+`;
+
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+          const payload = {
+            contents: [{ parts: [{ text: promptPayload }] }],
+            systemInstruction: {
+              parts: [{ text: state.settings.systemInstruction }]
+            },
+            generationConfig: {
+              responseMimeType: 'application/json'
+            }
+          };
+
+          let response = null;
+          const delays = [1000, 2000, 4000];
+          for (let attempt = 0; attempt <= delays.length; attempt++) {
+            response = await fetch(url, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload)
+            });
+            if (response.ok || attempt === delays.length) break;
+            await new Promise(r => setTimeout(r, delays[attempt]));
+          }
+
+          if (!response.ok) {
+            const errData = await response.json().catch(() => ({}));
+            throw new Error(errData.error?.message || 'Gagal menghubungi Gemini API. Periksa API Key Anda.');
+          }
+
+          const rawJson = await response.json();
+          const textPart = rawJson?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!textPart) throw new Error('Respons AI kosong atau tidak valid.');
+
+          const parsed = JSON.parse(textPart);
+          aiResult = {
+            answer: parsed.answer || 'Berikut hasil analisis data Anda:',
+            tableHeaders: Array.isArray(parsed.tableHeaders) ? parsed.tableHeaders : [],
+            tableRows: Array.isArray(parsed.tableRows) ? parsed.tableRows : []
+          };
+        } else if (IS_PREVIEW) {
+          // Simulasi Analisis Cerdas Lokal khusus Mode Preview jika API Key belum diisi
+          await new Promise(r => setTimeout(r, 600));
+          const keywords = cleanQ.toLowerCase().split(/\s+/).filter(w => w.length > 2);
+          let matchedRows = [];
+          let matchedCols = [];
+
+          targetDatasets.forEach(ds => {
+            const hits = ds.rows.filter(row => {
+              const rowStr = Object.values(row).join(' ').toLowerCase();
+              return keywords.some(k => rowStr.includes(k)) || cleanQ.toLowerCase().includes('semua') || cleanQ.toLowerCase().includes('tampilkan');
+            });
+            if (hits.length > 0) {
+              matchedCols = ds.columns;
+              matchedRows = hits;
+            }
+          });
+
+          if (matchedRows.length === 0 && targetDatasets.length > 0) {
+            matchedCols = targetDatasets[0].columns;
+            matchedRows = targetDatasets[0].rows;
+          }
+
+          aiResult = {
+            answer: `[Simulasi Mode Preview] Ditemukan ${matchedRows.length} baris data yang relevan dari "${targetLabel}". (Masukkan Gemini API Key di menu Pengaturan untuk analisis AI penuh).`,
+            tableHeaders: matchedCols,
+            tableRows: matchedRows
+          };
+        } else {
+          throw new Error('Gemini API Key belum diatur oleh Admin. Silakan masukkan API Key di menu Pengaturan AI.');
+        }
+
+        state.chatMessages.push({
+          id: 'msg-' + (Date.now() + 1),
+          sender: 'ai',
+          text: aiResult.answer,
+          tableHeaders: aiResult.tableHeaders,
+          tableRows: aiResult.tableRows,
+          timestamp: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+        });
+
+        // Simpan ke riwayat chat_logs
+        const logEntry = {
+          username: state.currentUser.usernameOrEmail,
+          role: state.currentUser.role,
+          datasetTarget: targetLabel,
+          question: cleanQ,
+          answerSummary: aiResult.answer.slice(0, 200)
+        };
+
+        if (IS_PREVIEW) {
+          state.chatLogs.unshift({ id: 'log-' + Date.now(), ...logEntry });
+        } else if (db) {
+          addDoc(collection(db, 'chat_logs'), {
+            ...logEntry,
+            createdAt: serverTimestamp()
+          }).catch(() => {});
+        }
+      } catch (err) {
+        state.chatMessages.push({
+          id: 'msg-err-' + Date.now(),
+          sender: 'ai',
+          isError: true,
+          text: err.message,
+          timestamp: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+        });
+      } finally {
+        state.isAiLoading = false;
+        render();
+        scrollChatToBottom();
+      }
+    }
+
+    function scrollChatToBottom() {
+      setTimeout(() => {
+        const container = document.getElementById('chat-scroll-container');
+        if (container) container.scrollTop = container.scrollHeight;
+      }, 50);
+    }
+
+    // =========================================================================
+    // 8. CRUD OPERASI ADMIN (DATASETS, USERS, SETTINGS)
+    // =========================================================================
+    async function saveNewDataset(name, description, rawData) {
+      try {
+        if (!name.trim()) throw new Error('Nama database wajib diisi.');
+        const { columns, rows } = parseInputData(rawData);
+
+        if (IS_PREVIEW) {
+          state.datasets.unshift({
+            id: 'dummy-db-' + Date.now(),
+            name: name.trim(),
+            description: description.trim(),
+            columns,
+            rows,
+            isActive: true
+          });
+          state.activeModal = null;
+          showToast('Database berhasil ditambahkan (Mode Preview).', 'success');
+          render();
+          return;
+        }
+
+        await addDoc(collection(db, 'datasets'), {
+          name: name.trim(),
+          description: description.trim(),
+          columns,
+          rowsJson: JSON.stringify(rows),
+          isActive: true,
+          updatedAt: serverTimestamp()
+        });
+        state.activeModal = null;
+        showToast('Database berhasil disimpan ke Firestore!', 'success');
+        render();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function toggleDatasetStatus(datasetId) {
+      const target = state.datasets.find(d => d.id === datasetId);
+      if (!target) return;
+
+      if (IS_PREVIEW) {
+        target.isActive = !target.isActive;
+        showToast(`Status database "${target.name}" diperbarui.`, 'info');
+        render();
+        return;
+      }
+
+      try {
+        await updateDoc(doc(db, 'datasets', datasetId), {
+          isActive: !target.isActive,
+          updatedAt: serverTimestamp()
+        });
+        showToast('Status database diperbarui.', 'success');
+      } catch (err) {
+        showToast('Gagal mengubah status: ' + err.message, 'error');
+      }
+    }
+
+    async function addRowToDataset(datasetId, newRowObj) {
+      const target = state.datasets.find(d => d.id === datasetId);
+      if (!target) return;
+
+      const updatedRows = [...target.rows, newRowObj];
+      if (IS_PREVIEW) {
+        target.rows = updatedRows;
+        state.viewingDataset = target;
+        showToast('Baris data ditambahkan.', 'success');
+        render();
+        return;
+      }
+
+      try {
+        await updateDoc(doc(db, 'datasets', datasetId), {
+          rowsJson: JSON.stringify(updatedRows),
+          updatedAt: serverTimestamp()
+        });
+        state.viewingDataset = { ...target, rows: updatedRows };
+        showToast('Baris data berhasil disimpan ke Firestore!', 'success');
+        render();
+      } catch (err) {
+        showToast('Gagal menambah baris: ' + err.message, 'error');
+      }
+    }
+
+    async function deleteRowFromDataset(datasetId, rowIndex) {
+      const target = state.datasets.find(d => d.id === datasetId);
+      if (!target) return;
+
+      const updatedRows = target.rows.filter((_, idx) => idx !== rowIndex);
+      if (IS_PREVIEW) {
+        target.rows = updatedRows;
+        state.viewingDataset = target;
+        showToast('Baris data dihapus.', 'info');
+        render();
+        return;
+      }
+
+      try {
+        await updateDoc(doc(db, 'datasets', datasetId), {
+          rowsJson: JSON.stringify(updatedRows),
+          updatedAt: serverTimestamp()
+        });
+        state.viewingDataset = { ...target, rows: updatedRows };
+        showToast('Baris data berhasil dihapus.', 'success');
+        render();
+      } catch (err) {
+        showToast('Gagal menghapus baris: ' + err.message, 'error');
+      }
+    }
+
+    async function saveAppSettings(appName, geminiApiKey, systemInstruction) {
+      const updated = {
+        appName: appName.trim() || 'AI Database Assistant',
+        geminiApiKey: geminiApiKey.trim(),
+        systemInstruction: systemInstruction.trim()
+      };
+
+      if (IS_PREVIEW) {
+        state.settings = updated;
+        document.title = updated.appName;
+        showToast('Pengaturan AI disimpan (Mode Preview).', 'success');
+        render();
+        return;
+      }
+
+      try {
+        await setDoc(doc(db, 'settings', 'config'), updated, { merge: true });
+        showToast('Pengaturan AI berhasil disimpan ke Firestore!', 'success');
+      } catch (err) {
+        showToast('Gagal menyimpan pengaturan: ' + err.message, 'error');
+      }
+    }
+
+    async function createNewUser(fullName, username, password) {
+      if (!fullName.trim() || !username.trim() || !password.trim()) {
+        showToast('Semua kolom akun user wajib diisi.', 'error');
+        return;
+      }
+
+      const exists = state.users.some(u => u.username.toLowerCase() === username.trim().toLowerCase());
+      if (exists) {
+        showToast('Username sudah digunakan, pilih username lain.', 'error');
+        return;
+      }
+
+      if (IS_PREVIEW) {
+        state.users.push({
+          id: 'dummy-user-' + Date.now(),
+          fullName: fullName.trim(),
+          username: username.trim(),
+          password: password.trim(),
+          isActive: true
+        });
+        showToast('Akun user ditambahkan (Mode Preview).', 'success');
+        render();
+        return;
+      }
+
+      try {
+        await addDoc(collection(db, 'users'), {
+          fullName: fullName.trim(),
+          username: username.trim(),
+          password: password.trim(),
+          isActive: true,
+          createdAt: serverTimestamp()
+        });
+        showToast('Akun user baru berhasil dibuat!', 'success');
+      } catch (err) {
+        showToast('Gagal membuat user: ' + err.message, 'error');
+      }
+    }
+
+    async function toggleUserStatus(userId) {
+      const target = state.users.find(u => u.id === userId);
+      if (!target) return;
+
+      if (IS_PREVIEW) {
+        target.isActive = !target.isActive;
+        showToast('Status user diperbarui.', 'info');
+        render();
+        return;
+      }
+
+      try {
+        await updateDoc(doc(db, 'users', userId), {
+          isActive: !target.isActive
+        });
+        showToast('Status user diperbarui.', 'success');
+      } catch (err) {
+        showToast('Gagal mengubah status user: ' + err.message, 'error');
+      }
+    }
+
+    async function executeConfirmedDelete() {
+      if (!state.deleteTarget) return;
+      const { type, id } = state.deleteTarget;
+      state.deleteTarget = null;
+      state.activeModal = null;
+
+      if (type === 'dataset') {
+        if (IS_PREVIEW) {
+          state.datasets = state.datasets.filter(d => d.id !== id);
+          if (state.selectedDatasetId === id) state.selectedDatasetId = 'ALL';
+          showToast('Database dihapus.', 'info');
+          render();
+          return;
+        }
+        try {
+          await deleteDoc(doc(db, 'datasets', id));
+          if (state.selectedDatasetId === id) state.selectedDatasetId = 'ALL';
+          showToast('Database berhasil dihapus dari Firestore.', 'success');
+        } catch (err) {
+          showToast('Gagal menghapus database: ' + err.message, 'error');
+        }
+      } else if (type === 'user') {
+        if (IS_PREVIEW) {
+          state.users = state.users.filter(u => u.id !== id);
+          showToast('Akun user dihapus.', 'info');
+          render();
+          return;
+        }
+        try {
+          await deleteDoc(doc(db, 'users', id));
+          showToast('Akun user berhasil dihapus.', 'success');
+        } catch (err) {
+          showToast('Gagal menghapus user: ' + err.message, 'error');
+        }
+      }
+    }
+
+    // =========================================================================
+    // 9. KOMPONEN RENDERING UI (LOGIN, SIDEBAR, BOTTOM NAV, HALAMAN MENU)
+    // =========================================================================
+    function renderPreviewBanner() {
+      if (!IS_PREVIEW) return '';
+      return `
+        <div class="bg-amber-500 text-white text-xs font-medium px-4 py-2 flex flex-wrap items-center justify-between gap-2 shadow-sm">
+          <div class="flex items-center gap-2">
+            <span class="inline-block w-2 h-2 rounded-full bg-white animate-pulse"></span>
+            <span><strong>MODE PREVIEW AKTIF:</strong> Menggunakan data simulasi sementara di memori. Ubah <code>IS_PREVIEW = false</code> untuk produksi Firestore.</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderInstallBanner() {
+      if (!state.deferredInstallPrompt) return '';
+      return `
+        <div class="bg-indigo-600 text-white text-xs px-4 py-2.5 flex items-center justify-between gap-3">
+          <span>Pasang <strong>${escapeHtml(state.settings.appName)}</strong> ke layar utama perangkat Anda.</span>
+          <button id="btn-install-pwa" class="bg-white text-indigo-600 font-semibold px-3 py-1 rounded-lg hover:bg-indigo-50 transition shrink-0">
+            Install Aplikasi
+          </button>
+        </div>
+      `;
+    }
+
+    function renderToast() {
+      if (!state.toast) return '';
+      const colors = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-rose-600 text-white',
+        info: 'bg-slate-800 text-white'
+      };
+      return `
+        <div class="fixed top-4 right-4 z-[10000] max-w-sm px-4 py-3 rounded-xl shadow-lg text-sm font-medium animate-fade-in ${colors[state.toast.type] || colors.info}">
+          ${escapeHtml(state.toast.message)}
+        </div>
+      `;
+    }
+
+    function renderLoginView() {
+      const isUserTab = state.loginTab === 'user';
+      return `
+        <div class="min-h-screen flex flex-col">
+          ${renderPreviewBanner()}
+          ${renderInstallBanner()}
+          <div class="flex-1 flex items-center justify-center p-4 sm:p-6">
+            <div class="w-full max-w-md glass-panel rounded-2xl shadow-xl p-6 sm:p-8 animate-fade-in">
+              <div class="flex items-center gap-3 mb-6">
+                <div class="w-11 h-11 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-md">
+                  <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4" />
+                  </svg>
+                </div>
+                <div>
+                  <h1 class="text-xl font-bold text-slate-900">${escapeHtml(state.settings.appName)}</h1>
+                  <p class="text-xs text-slate-500">Asisten Cerdas Pengolah & Analisis Database</p>
+                </div>
+              </div>
+
+              <!-- Dual Tab Switcher -->
+              <div class="grid grid-cols-2 bg-slate-100 p-1 rounded-xl mb-6">
+                <button type="button" data-login-tab="user" class="py-2 text-sm font-semibold rounded-lg transition ${isUserTab ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">
+                  Login Staf / User
+                </button>
+                <button type="button" data-login-tab="admin" class="py-2 text-sm font-semibold rounded-lg transition ${!isUserTab ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">
+                  Login Admin
+                </button>
+              </div>
+
+              ${isUserTab ? `
+                <form id="form-login-user" class="space-y-4">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Username</label>
+                    <input type="text" id="input-user-username" required placeholder="Masukkan username Anda" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Password</label>
+                    <input type="password" id="input-user-password" required placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm" />
+                  </div>
+                  <button type="submit" class="w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl shadow-sm transition text-sm">
+                    Masuk sebagai User
+                  </button>
+                </form>
+              ` : `
+                <form id="form-login-admin" class="space-y-4">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Email Admin</label>
+                    <input type="email" id="input-admin-email" required placeholder="admin@perusahaan.com" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Password Admin</label>
+                    <input type="password" id="input-admin-password" required placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm" />
+                  </div>
+                  <button type="submit" class="w-full py-2.5 px-4 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-xl shadow-sm transition text-sm">
+                    Masuk sebagai Admin
+                  </button>
+                </form>
+              `}
+
+              ${IS_PREVIEW ? `
+                <div class="mt-6 p-3.5 rounded-xl bg-indigo-50/80 border border-indigo-100 text-xs text-slate-700 space-y-1.5">
+                  <p class="font-semibold text-indigo-800">Akun Demo Uji Coba (Mode Preview):</p>
+                  <div class="flex items-center justify-between">
+                    <span><strong>Staf/User:</strong> <code>staf</code> / <code>123</code></span>
+                    <button type="button" id="btn-fill-user" class="text-indigo-600 font-semibold hover:underline">Isi Otomatis</button>
+                  </div>
+                  <div class="flex items-center justify-between">
+                    <span><strong>Admin:</strong> <code>admin@demo.com</code> / <code>admin123</code></span>
+                    <button type="button" id="btn-fill-admin" class="text-indigo-600 font-semibold hover:underline">Isi Otomatis</button>
+                  </div>
+                </div>
+              ` : ''}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAssistantPage() {
+      const activeDatasets = state.datasets.filter(d => d.isActive);
+      const quickPrompts = activeDatasets.length > 0
+        ? [
+            `Tampilkan ringkasan isi data dari ${activeDatasets[0].name}`,
+            `Hitung total jumlah baris data yang tersedia`,
+            `Cari data terbaru dan tampilkan dalam tabel`
+          ]
+        : [];
+
+      return `
+        <div class="flex flex-col h-[calc(100vh-4rem)] md:h-[calc(100vh-2rem)] max-w-5xl mx-auto">
+          <!-- Header & Filter Database -->
+          <div class="glass-panel rounded-2xl p-4 mb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+            <div>
+              <h2 class="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                AI Data Assistant
+              </h2>
+              <p class="text-xs text-slate-500">Ajukan pertanyaan untuk mencari, menghitung, dan menampilkan data dalam tabel.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <label for="select-target-db" class="text-xs font-semibold text-slate-600 shrink-0">Sumber Data:</label>
+              <select id="select-target-db" class="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 max-w-[210px]">
+                <option value="ALL" ${state.selectedDatasetId === 'ALL' ? 'selected' : ''}>Semua Database (${activeDatasets.length})</option>
+                ${activeDatasets.map(ds => `
+                  <option value="${escapeHtml(ds.id)}" ${state.selectedDatasetId === ds.id ? 'selected' : ''}>
+                    ${escapeHtml(ds.name)} (${ds.rows.length} baris)
+                  </option>
+                `).join('')}
+              </select>
+            </div>
+          </div>
+
+          <!-- Area Chat / Percakapan -->
+          <div id="chat-scroll-container" class="flex-1 overflow-y-auto space-y-4 pr-1 pb-4">
+            ${state.chatMessages.length === 0 ? `
+              <div class="glass-panel rounded-2xl p-6 sm:p-8 text-center my-4">
+                <div class="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto mb-3">
+                  <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+                  </svg>
+                </div>
+                <h3 class="text-base font-bold text-slate-900 mb-1">Mulai Analisis Database Anda</h3>
+                <p class="text-xs text-slate-500 max-w-md mx-auto mb-5">
+                  ${activeDatasets.length > 0
+                    ? `Tersedia ${activeDatasets.length} sumber database aktif siap diolah oleh AI Assistant.`
+                    : 'Belum ada database aktif. Admin dapat menambahkan data spreadsheet melalui menu Kelola Database.'}
+                </p>
+                ${quickPrompts.length > 0 ? `
+                  <div class="flex flex-wrap justify-center gap-2">
+                    ${quickPrompts.map(qp => `
+                      <button type="button" data-quick-prompt="${escapeHtml(qp)}" class="text-xs bg-white hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border border-slate-200 px-3.5 py-2 rounded-xl transition shadow-sm">
+                        "${escapeHtml(qp)}"
+                      </button>
+                    `).join('')}
+                  </div>
+                ` : ''}
+              </div>
+            ` : state.chatMessages.map((msg, idx) => {
+              if (msg.sender === 'user') {
+                return `
+                  <div class="flex justify-end animate-fade-in">
+                    <div class="max-w-[85%] sm:max-w-[75%] bg-indigo-600 text-white rounded-2xl rounded-tr-sm px-4 py-3 shadow-sm">
+                      <div class="text-[11px] text-indigo-200 mb-1 flex items-center justify-between gap-4">
+                        <span>Target: ${escapeHtml(msg.targetLabel)}</span>
+                        <span>${escapeHtml(msg.timestamp)}</span>
+                      </div>
+                      <p class="text-sm whitespace-pre-wrap">${escapeHtml(msg.text)}</p>
+                    </div>
+                  </div>
+                `;
+              } else {
+                const hasTable = Array.isArray(msg.tableHeaders) && msg.tableHeaders.length > 0 && Array.isArray(msg.tableRows) && msg.tableRows.length > 0;
+                return `
+                  <div class="flex justify-start animate-fade-in">
+                    <div class="w-full max-w-[95%] glass-panel rounded-2xl rounded-tl-sm p-4 shadow-sm ${msg.isError ? 'border-rose-200 bg-rose-50/70' : ''}">
+                      <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-bold ${msg.isError ? 'text-rose-600' : 'text-indigo-600'}">AI Assistant</span>
+                        <span class="text-[11px] text-slate-400">${escapeHtml(msg.timestamp)}</span>
+                      </div>
+                      <p class="text-sm text-slate-800 whitespace-pre-wrap leading-relaxed">${escapeHtml(msg.text)}</p>
+
+                      ${hasTable ? `
+                        <div class="mt-3 border border-slate-200 rounded-xl overflow-hidden bg-white">
+                          <div class="overflow-x-auto max-h-72">
+                            <table class="w-full text-left border-collapse text-xs">
+                              <thead>
+                                <tr class="bg-slate-100 border-b border-slate-200 text-slate-700 font-semibold">
+                                  ${msg.tableHeaders.map(h => `<th class="py-2.5 px-3 whitespace-nowrap">${escapeHtml(h)}</th>`).join('')}
+                                </tr>
+                              </thead>
+                              <tbody class="divide-y divide-slate-100">
+                                ${msg.tableRows.map(row => `
+                                  <tr class="hover:bg-slate-50">
+                                    ${msg.tableHeaders.map(h => `<td class="py-2 px-3 whitespace-nowrap text-slate-700">${escapeHtml(row[h])}</td>`).join('')}
+                                  </tr>
+                                `).join('')}
+                              </tbody>
+                            </table>
+                          </div>
+                          <div class="bg-slate-50 px-3 py-2 border-t border-slate-200 flex items-center justify-between gap-2">
+                            <span class="text-[11px] text-slate-500">Menampilkan ${msg.tableRows.length} baris</span>
+                            <div class="flex items-center gap-2">
+                              <button type="button" data-copy-msg="${idx}" class="text-xs font-medium text-slate-600 hover:text-indigo-600 px-2.5 py-1 rounded-lg bg-white border border-slate-200">
+                                Salin Hasil
+                              </button>
+                              <button type="button" data-export-msg="${idx}" class="text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 px-2.5 py-1 rounded-lg">
+                                Export CSV
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      ` : ''}
+                    </div>
+                  </div>
+                `;
+              }
+            }).join('')}
+
+            ${state.isAiLoading ? `
+              <div class="flex justify-start">
+                <div class="glass-panel rounded-2xl px-4 py-3 text-xs text-slate-600 flex items-center gap-2">
+                  <span class="w-2 h-2 rounded-full bg-indigo-600 animate-bounce"></span>
+                  <span class="w-2 h-2 rounded-full bg-indigo-600 animate-bounce" style="animation-delay: 0.15s"></span>
+                  <span class="w-2 h-2 rounded-full bg-indigo-600 animate-bounce" style="animation-delay: 0.3s"></span>
+                  <span class="ml-1 font-medium">AI sedang mengolah database...</span>
+                </div>
+              </div>
+            ` : ''}
+          </div>
+
+          <!-- Input Prompt Bar -->
+          <form id="form-chat-ai" class="glass-panel rounded-2xl p-2 flex items-center gap-2 shadow-md mt-2">
+            <input
+              type="text"
+              id="input-chat-question"
+              placeholder="Tulis pertanyaan Anda tentang data di sini..."
+              autocomplete="off"
+              class="flex-1 bg-transparent px-3 py-2 text-sm text-slate-800 focus:outline-none"
+              ${state.isAiLoading ? 'disabled' : ''}
+            />
+            <button
+              type="submit"
+              class="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-semibold px-4 py-2.5 rounded-xl text-xs sm:text-sm transition flex items-center gap-1.5 shrink-0"
+              ${state.isAiLoading ? 'disabled' : ''}
+            >
+              <span>Kirim</span>
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+              </svg>
+            </button>
+          </form>
+        </div>
+      `;
+    }
+
+    function renderDatabasesPage() {
+      return `
+        <div class="max-w-5xl mx-auto space-y-5 pb-20 md:pb-6">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 class="text-xl font-bold text-slate-900">Kelola Sumber Database</h2>
+              <p class="text-xs text-slate-500">Tambahkan beberapa tabel/spreadsheet (CSV atau JSON) agar dapat diolah oleh AI Assistant.</p>
+            </div>
+            <button type="button" id="btn-open-add-dataset" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-4 py-2.5 rounded-xl text-sm shadow-sm transition flex items-center justify-center gap-2">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+              </svg>
+              <span>Tambah Database</span>
+            </button>
+          </div>
+
+          ${state.datasets.length === 0 ? `
+            <div class="glass-panel rounded-2xl p-10 text-center">
+              <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4" />
+                </svg>
+              </div>
+              <h3 class="text-base font-bold text-slate-900 mb-1">Belum Ada Database</h3>
+              <p class="text-xs text-slate-500 max-w-md mx-auto">Klik tombol <strong>Tambah Database</strong> di atas untuk mengimpor data spreadsheet pertama Anda.</p>
+            </div>
+          ` : `
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              ${state.datasets.map(ds => `
+                <div class="glass-panel rounded-2xl p-5 flex flex-col justify-between shadow-sm">
+                  <div>
+                    <div class="flex items-start justify-between gap-2 mb-2">
+                      <div>
+                        <h3 class="text-base font-bold text-slate-900">${escapeHtml(ds.name)}</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">${escapeHtml(ds.description || 'Tidak ada deskripsi.')}</p>
+                      </div>
+                      <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold ${ds.isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}">
+                        ${ds.isActive ? 'Aktif' : 'Nonaktif'}
+                      </span>
+                    </div>
+
+                    <div class="mt-3 mb-4">
+                      <p class="text-[11px] font-semibold text-slate-500 mb-1.5">Struktur Kolom (${ds.columns.length}):</p>
+                      <div class="flex flex-wrap gap-1.5">
+                        ${ds.columns.map(col => `
+                          <span class="px-2 py-0.5 bg-slate-100 text-slate-700 rounded-md text-[11px] font-medium border border-slate-200">${escapeHtml(col)}</span>
+                        `).join('')}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                    <span class="text-xs font-semibold text-indigo-600">${ds.rows.length} Baris Data</span>
+                    <div class="flex items-center gap-1.5">
+                      <button type="button" data-view-dataset="${escapeHtml(ds.id)}" class="px-2.5 py-1.5 text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-lg transition">
+                        Lihat & Edit Isi
+                      </button>
+                      <button type="button" data-toggle-dataset="${escapeHtml(ds.id)}" class="px-2.5 py-1.5 text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-lg transition">
+                        ${ds.isActive ? 'Nonaktifkan' : 'Aktifkan'}
+                      </button>
+                      <button type="button" data-delete-dataset="${escapeHtml(ds.id)}" class="px-2.5 py-1.5 text-xs font-semibold bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-lg transition">
+                        Hapus
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    function renderSettingsPage() {
+      return `
+        <div class="max-w-5xl mx-auto space-y-6 pb-20 md:pb-6">
+          <div>
+            <h2 class="text-xl font-bold text-slate-900">Pengaturan AI & Pengguna</h2>
+            <p class="text-xs text-slate-500">Konfigurasi koneksi Gemini API dan kelola akun staf yang dapat mengakses AI Assistant.</p>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- Form Konfigurasi AI -->
+            <div class="glass-panel rounded-2xl p-5 sm:p-6 shadow-sm">
+              <h3 class="text-base font-bold text-slate-900 mb-4">Konfigurasi AI Assistant</h3>
+              <form id="form-save-settings" class="space-y-4">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Aplikasi</label>
+                  <input type="text" id="input-setting-appname" value="${escapeHtml(state.settings.appName)}" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Gemini API Key</label>
+                  <input type="password" id="input-setting-apikey" value="${escapeHtml(state.settings.geminiApiKey)}" placeholder="AIzaSy..." class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                  <p class="text-[11px] text-slate-400 mt-1">Diperlukan untuk mengaktifkan kecerdasan analisis AI pada mode produksi.</p>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Instruksi Peran AI (System Prompt)</label>
+                  <textarea id="input-setting-instruction" rows="3" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">${escapeHtml(state.settings.systemInstruction)}</textarea>
+                </div>
+                <button type="submit" class="w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl text-sm shadow-sm transition">
+                  Simpan Pengaturan AI
+                </button>
+              </form>
+            </div>
+
+            <!-- Manajemen Akun User / Staf -->
+            <div class="glass-panel rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col justify-between">
+              <div>
+                <h3 class="text-base font-bold text-slate-900 mb-4">Manajemen Akun Staf / User</h3>
+                <form id="form-add-user" class="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-5">
+                  <input type="text" id="input-new-user-fullname" placeholder="Nama Lengkap" required class="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                  <input type="text" id="input-new-user-username" placeholder="Username" required class="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                  <div class="flex gap-2">
+                    <input type="text" id="input-new-user-password" placeholder="Password" required class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                    <button type="submit" class="bg-slate-900 hover:bg-slate-800 text-white font-semibold px-3 py-2 rounded-xl text-xs shrink-0">
+                      Tambah
+                    </button>
+                  </div>
+                </form>
+
+                <div class="space-y-2 max-h-64 overflow-y-auto pr-1">
+                  ${state.users.length === 0 ? `
+                    <p class="text-xs text-slate-400 text-center py-6">Belum ada akun staf yang terdaftar.</p>
+                  ` : state.users.map(u => `
+                    <div class="p-3 rounded-xl bg-white border border-slate-200 flex items-center justify-between gap-2">
+                      <div>
+                        <p class="text-xs font-bold text-slate-800">${escapeHtml(u.fullName || u.username)}</p>
+                        <p class="text-[11px] text-slate-500">User: <code>${escapeHtml(u.username)}</code> • Pass: <code>${escapeHtml(u.password)}</code></p>
+                      </div>
+                      <div class="flex items-center gap-1.5">
+                        <button type="button" data-toggle-user="${escapeHtml(u.id)}" class="px-2 py-1 rounded-lg text-[11px] font-semibold ${u.isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}">
+                          ${u.isActive ? 'Aktif' : 'Nonaktif'}
+                        </button>
+                        <button type="button" data-delete-user="${escapeHtml(u.id)}" class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-rose-50 text-rose-600 hover:bg-rose-100">
+                          Hapus
+                        </button>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Riwayat Pertanyaan Terbaru -->
+          <div class="glass-panel rounded-2xl p-5 sm:p-6 shadow-sm">
+            <h3 class="text-base font-bold text-slate-900 mb-3">Riwayat Pertanyaan Pengguna (${state.chatLogs.length})</h3>
+            ${state.chatLogs.length === 0 ? `
+              <p class="text-xs text-slate-400 py-4 text-center">Belum ada riwayat pertanyaan.</p>
+            ` : `
+              <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr class="border-b border-slate-200 text-slate-600">
+                      <th class="py-2 px-3">Pengguna</th>
+                      <th class="py-2 px-3">Target DB</th>
+                      <th class="py-2 px-3">Pertanyaan</th>
+                      <th class="py-2 px-3">Ringkasan Jawaban</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    ${state.chatLogs.slice(0, 15).map(log => `
+                      <tr>
+                        <td class="py-2 px-3 font-medium text-slate-800 whitespace-nowrap">${escapeHtml(log.username)}</td>
+                        <td class="py-2 px-3 text-slate-500 whitespace-nowrap">${escapeHtml(log.datasetTarget)}</td>
+                        <td class="py-2 px-3 text-slate-800">${escapeHtml(log.question)}</td>
+                        <td class="py-2 px-3 text-slate-500">${escapeHtml(log.answerSummary)}</td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderModals() {
+      if (!state.activeModal) return '';
+
+      if (state.activeModal === 'add-dataset') {
+        return `
+          <div class="fixed inset-0 z-[10000] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+            <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl animate-fade-in max-h-[90vh] overflow-y-auto">
+              <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-bold text-slate-900">Tambah Database Spreadsheet</h3>
+                <button type="button" id="btn-close-modal" class="text-slate-400 hover:text-slate-700 text-xl font-bold">&times;</button>
+              </div>
+              <form id="form-add-dataset" class="space-y-4">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Database / Sheet</label>
+                  <input type="text" id="input-ds-name" required placeholder="Contoh: Laporan Penjualan 2026" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Deskripsi Konteks (Membantu AI Memahami Data)</label>
+                  <input type="text" id="input-ds-desc" placeholder="Contoh: Berisi daftar penjualan harian per cabang" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+                <div>
+                  <div class="flex items-center justify-between mb-1">
+                    <label class="block text-xs font-semibold text-slate-700">Isi Data (Excel .XLSX / CSV / JSON)</label>
+                    <label class="text-xs font-semibold text-indigo-600 hover:underline cursor-pointer">
+                      Upload .XLSX / .CSV
+                      <input type="file" id="input-ds-file" accept=".xlsx,.xls,.csv,.txt,.json" class="hidden" />
+                    </label>
+                  </div>
+                  <div id="excel-sheet-picker" class="hidden mb-2 p-2.5 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-between gap-2">
+                    <span class="text-xs font-semibold text-indigo-800">Pilih Sheet Excel:</span>
+                    <select id="select-excel-sheet" class="px-2.5 py-1 rounded-lg border border-indigo-200 bg-white text-xs font-medium text-slate-800 focus:outline-none"></select>
+                  </div>
+                  <textarea id="input-ds-raw" rows="6" required placeholder="Nama_Barang,Kategori,Stok,Harga&#10;Laptop Asus,Elektronik,10,12000000&#10;Meja Kantor,Furnitur,5,1500000" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+                  <p class="text-[11px] text-slate-400 mt-1">Tips: Anda dapat mengunggah file Excel (.xlsx/.xls), file .csv, atau menyalin tabel langsung dari spreadsheet.</p>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                  <button type="button" id="btn-cancel-modal" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200">Batal</button>
+                  <button type="submit" class="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700">Simpan Database</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        `;
+      }
+
+      if (state.activeModal === 'view-dataset' && state.viewingDataset) {
+        const ds = state.viewingDataset;
+        return `
+          <div class="fixed inset-0 z-[10000] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+            <div class="bg-white rounded-2xl max-w-4xl w-full p-6 shadow-2xl animate-fade-in max-h-[90vh] flex flex-col">
+              <div class="flex items-center justify-between mb-3">
+                <div>
+                  <h3 class="text-lg font-bold text-slate-900">${escapeHtml(ds.name)}</h3>
+                  <p class="text-xs text-slate-500">${escapeHtml(ds.description)}</p>
+                </div>
+                <button type="button" id="btn-close-modal" class="text-slate-400 hover:text-slate-700 text-2xl font-bold">&times;</button>
+              </div>
+
+              <!-- Form Tambah Baris Baru -->
+              <form id="form-add-row" class="bg-slate-50 p-3 rounded-xl border border-slate-200 mb-4">
+                <p class="text-xs font-bold text-slate-700 mb-2">Tambah Baris Data Baru:</p>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-2">
+                  ${ds.columns.map(col => `
+                    <input type="text" data-new-row-col="${escapeHtml(col)}" placeholder="${escapeHtml(col)}" required class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs" />
+                  `).join('')}
+                </div>
+                <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg">
+                  + Tambah Baris
+                </button>
+              </form>
+
+              <!-- Tabel Isi Data -->
+              <div class="flex-1 overflow-auto border border-slate-200 rounded-xl">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr class="bg-slate-100 border-b border-slate-200 text-slate-700">
+                      ${ds.columns.map(c => `<th class="py-2 px-3 whitespace-nowrap">${escapeHtml(c)}</th>`).join('')}
+                      <th class="py-2 px-3 text-right">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    ${ds.rows.map((row, rIdx) => `
+                      <tr class="hover:bg-slate-50">
+                        ${ds.columns.map(c => `<td class="py-2 px-3 whitespace-nowrap">${escapeHtml(row[c])}</td>`).join('')}
+                        <td class="py-2 px-3 text-right">
+                          <button type="button" data-del-row-idx="${rIdx}" class="text-rose-600 hover:underline font-semibold">Hapus</button>
+                        </td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      if (state.activeModal === 'confirm-delete' && state.deleteTarget) {
+        return `
+          <div class="fixed inset-0 z-[10000] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+            <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl animate-fade-in">
+              <h3 class="text-base font-bold text-slate-900 mb-2">Konfirmasi Penghapusan</h3>
+              <p class="text-xs text-slate-600 mb-5">Apakah Anda yakin ingin menghapus data ini secara permanen?</p>
+              <div class="flex justify-end gap-2">
+                <button type="button" id="btn-cancel-modal" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200">Batal</button>
+                <button type="button" id="btn-confirm-delete" class="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700">Ya, Hapus</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      return '';
+    }
+
+    function renderMainApp() {
+      const isAdmin = state.currentUser.role === 'admin';
+      const navItems = [
+        {
+          id: 'assistant',
+          label: 'AI Assistant',
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />`
+        },
+        ...(isAdmin ? [
+          {
+            id: 'databases',
+            label: 'Kelola Database',
+            icon: `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4" />`
+          },
+          {
+            id: 'settings',
+            label: 'Pengaturan',
+            icon: `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />`
+          }
+        ] : [])
+      ];
+
+      let activeContent = '';
+      if (state.activeMenu === 'databases' && isAdmin) {
+        activeContent = renderDatabasesPage();
+      } else if (state.activeMenu === 'settings' && isAdmin) {
+        activeContent = renderSettingsPage();
+      } else {
+        activeContent = renderAssistantPage();
+      }
+
+      return `
+        <div class="min-h-screen flex flex-col">
+          ${renderPreviewBanner()}
+          ${renderInstallBanner()}
+
+          <div class="flex-1 flex">
+            <!-- Fixed Desktop Sidebar (md ke atas) -->
+            <aside class="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 glass-nav border-r z-30 ${IS_PREVIEW ? 'md:top-8' : ''}">
+              <div class="p-5 border-b border-slate-100 flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white font-bold shadow-xs">
+                  AI
+                </div>
+                <div class="min-w-0">
+                  <h1 class="text-sm font-bold text-slate-900 truncate">${escapeHtml(state.settings.appName)}</h1>
+                  <span class="text-[11px] font-medium text-indigo-600 uppercase">${escapeHtml(state.currentUser.role)}</span>
+                </div>
+              </div>
+
+              <nav class="flex-1 p-4 space-y-1.5">
+                ${navItems.map(item => `
+                  <button type="button" data-nav-menu="${item.id}" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition ${state.activeMenu === item.id ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}">
+                    <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">${item.icon}</svg>
+                    <span>${item.label}</span>
+                  </button>
+                `).join('')}
+              </nav>
+
+              <div class="p-4 border-t border-slate-100">
+                <div class="mb-3 px-2">
+                  <p class="text-xs font-bold text-slate-800 truncate">${escapeHtml(state.currentUser.name)}</p>
+                  <p class="text-[11px] text-slate-400 truncate">${escapeHtml(state.currentUser.usernameOrEmail)}</p>
+                </div>
+                <button type="button" id="btn-logout-desktop" class="w-full py-2 px-3 rounded-xl text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 transition">
+                  Keluar Sesi
+                </button>
+              </div>
+            </aside>
+
+            <!-- Main Content Wrapper -->
+            <main class="flex-1 md:pl-64 flex flex-col min-w-0">
+              <!-- Mobile Top Header -->
+              <header class="md:hidden glass-nav border-b px-4 py-3 flex items-center justify-between sticky top-0 z-20">
+                <div class="flex items-center gap-2">
+                  <div class="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-xs">AI</div>
+                  <div>
+                    <h1 class="text-sm font-bold text-slate-900 leading-tight">${escapeHtml(state.settings.appName)}</h1>
+                    <p class="text-[10px] text-slate-500">${escapeHtml(state.currentUser.name)} (${escapeHtml(state.currentUser.role)})</p>
+                  </div>
+                </div>
+                <button type="button" id="btn-logout-mobile" class="text-xs font-semibold text-rose-600 bg-rose-50 px-3 py-1.5 rounded-lg">
+                  Keluar
+                </button>
+              </header>
+
+              <!-- Dynamic Page Content -->
+              <div class="flex-1 p-3 sm:p-5">
+                ${activeContent}
+              </div>
+            </main>
+
+            <!-- Floating Bottom Navigation Bar (Khusus Mobile < md) -->
+            <nav class="md:hidden fixed bottom-3 left-3 right-3 glass-nav border rounded-2xl shadow-lg px-2 py-1.5 flex items-center justify-around z-30">
+              ${navItems.map(item => `
+                <button type="button" data-nav-menu="${item.id}" class="flex flex-col items-center justify-center py-1.5 px-3 rounded-xl text-[11px] font-semibold transition ${state.activeMenu === item.id ? 'text-indigo-600 bg-indigo-50/80' : 'text-slate-500'}">
+                  <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">${item.icon}</svg>
+                  <span>${item.label}</span>
+                </button>
+              `).join('')}
+            </nav>
+          </div>
+        </div>
+      `;
+    }
+
+    function render() {
+      const root = document.getElementById('app-root');
+      root.innerHTML = `
+        ${renderToast()}
+        ${state.currentUser ? renderMainApp() : renderLoginView()}
+        ${renderModals()}
+      `;
+      bindEvents();
+    }
+
+    // =========================================================================
+    // 10. EVENT BINDING
+    // =========================================================================
+    function bindEvents() {
+      // PWA Install Button
+      const btnInstall = document.getElementById('btn-install-pwa');
+      if (btnInstall && state.deferredInstallPrompt) {
+        btnInstall.onclick = async () => {
+          state.deferredInstallPrompt.prompt();
+          await state.deferredInstallPrompt.userChoice;
+          state.deferredInstallPrompt = null;
+          render();
+        };
+      }
+
+      // Login Tab Switcher
+      document.querySelectorAll('[data-login-tab]').forEach(btn => {
+        btn.onclick = () => {
+          state.loginTab = btn.getAttribute('data-login-tab');
+          render();
+        };
+      });
+
+      // Demo Auto-Fill (Hanya ada saat IS_PREVIEW === true)
+      const btnFillUser = document.getElementById('btn-fill-user');
+      if (btnFillUser) {
+        btnFillUser.onclick = () => {
+          state.loginTab = 'user';
+          render();
+          document.getElementById('input-user-username').value = 'staf';
+          document.getElementById('input-user-password').value = '123';
+        };
+      }
+      const btnFillAdmin = document.getElementById('btn-fill-admin');
+      if (btnFillAdmin) {
+        btnFillAdmin.onclick = () => {
+          state.loginTab = 'admin';
+          render();
+          document.getElementById('input-admin-email').value = 'admin@demo.com';
+          document.getElementById('input-admin-password').value = 'admin123';
+        };
+      }
+
+      // Forms Login
+      const formLoginUser = document.getElementById('form-login-user');
+      if (formLoginUser) {
+        formLoginUser.onsubmit = (e) => {
+          e.preventDefault();
+          handleUserLogin(
+            document.getElementById('input-user-username').value,
+            document.getElementById('input-user-password').value
+          );
+        };
+      }
+      const formLoginAdmin = document.getElementById('form-login-admin');
+      if (formLoginAdmin) {
+        formLoginAdmin.onsubmit = (e) => {
+          e.preventDefault();
+          handleAdminLogin(
+            document.getElementById('input-admin-email').value,
+            document.getElementById('input-admin-password').value
+          );
+        };
+      }
+
+      // Logout Buttons
+      const btnLogoutDesktop = document.getElementById('btn-logout-desktop');
+      if (btnLogoutDesktop) btnLogoutDesktop.onclick = handleLogout;
+      const btnLogoutMobile = document.getElementById('btn-logout-mobile');
+      if (btnLogoutMobile) btnLogoutMobile.onclick = handleLogout;
+
+      // Navigation Menu Switch
+      document.querySelectorAll('[data-nav-menu]').forEach(btn => {
+        btn.onclick = () => {
+          state.activeMenu = btn.getAttribute('data-nav-menu');
+          render();
+        };
+      });
+
+      // AI Assistant: Target Database Select, Quick Prompts, Chat Submit, Copy & Export
+      const selectTargetDb = document.getElementById('select-target-db');
+      if (selectTargetDb) {
+        selectTargetDb.onchange = (e) => {
+          state.selectedDatasetId = e.target.value;
+          render();
+        };
+      }
+
+      document.querySelectorAll('[data-quick-prompt]').forEach(btn => {
+        btn.onclick = () => {
+          askAiAssistant(btn.getAttribute('data-quick-prompt'));
+        };
+      });
+
+      const formChatAi = document.getElementById('form-chat-ai');
+      if (formChatAi) {
+        formChatAi.onsubmit = (e) => {
+          e.preventDefault();
+          const inputEl = document.getElementById('input-chat-question');
+          if (inputEl && inputEl.value.trim()) {
+            const q = inputEl.value;
+            inputEl.value = '';
+            askAiAssistant(q);
+          }
+        };
+      }
+
+      document.querySelectorAll('[data-copy-msg]').forEach(btn => {
+        btn.onclick = () => {
+          const msg = state.chatMessages[Number(btn.getAttribute('data-copy-msg'))];
+          if (!msg) return;
+          let copyText = msg.text || '';
+          if (msg.tableHeaders?.length && msg.tableRows?.length) {
+            const headerLine = msg.tableHeaders.join('\t');
+            const bodyLines = msg.tableRows.map(r => msg.tableHeaders.map(h => r[h] ?? '').join('\t'));
+            copyText += '\n\n' + [headerLine, ...bodyLines].join('\n');
+          }
+          copyToClipboard(copyText);
+        };
+      });
+
+      document.querySelectorAll('[data-export-msg]').forEach(btn => {
+        btn.onclick = () => {
+          const msg = state.chatMessages[Number(btn.getAttribute('data-export-msg'))];
+          if (msg?.tableHeaders?.length && msg?.tableRows?.length) {
+            downloadCsv(msg.tableHeaders, msg.tableRows);
+          }
+        };
+      });
+
+      // Admin: Open Add Dataset Modal
+      const btnOpenAddDataset = document.getElementById('btn-open-add-dataset');
+      if (btnOpenAddDataset) {
+        btnOpenAddDataset.onclick = () => {
+          state.activeModal = 'add-dataset';
+          render();
+        };
+      }
+
+      // Admin: File Upload Excel (.xlsx/.xls) & CSV/JSON helper inside Modal
+      const inputDsFile = document.getElementById('input-ds-file');
+      if (inputDsFile) {
+        inputDsFile.onchange = (e) => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+
+          const baseFileName = file.name.replace(/\.[^/.]+$/, '');
+          const isExcel = /\.(xlsx|xls)$/i.test(file.name);
+          const sheetPicker = document.getElementById('excel-sheet-picker');
+          const sheetSelect = document.getElementById('select-excel-sheet');
+
+          if (isExcel) {
+            if (typeof XLSX === 'undefined') {
+              showToast('Library pembaca Excel belum termuat. Periksa koneksi internet Anda.', 'error');
+              return;
+            }
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+              try {
+                const data = new Uint8Array(ev.target.result);
+                const workbook = XLSX.read(data, { type: 'array' });
+                const sheetNames = workbook.SheetNames || [];
+                if (sheetNames.length === 0) {
+                  showToast('File Excel tidak memiliki sheet yang valid.', 'error');
+                  return;
+                }
+
+                const loadSheetToForm = (sheetName) => {
+                  const worksheet = workbook.Sheets[sheetName];
+                  const jsonRows = XLSX.utils.sheet_to_json(worksheet, { defval: '' });
+                  if (!jsonRows || jsonRows.length === 0) {
+                    showToast(`Sheet "${sheetName}" kosong.`, 'error');
+                    document.getElementById('input-ds-raw').value = '';
+                    return;
+                  }
+                  document.getElementById('input-ds-raw').value = JSON.stringify(jsonRows, null, 2);
+                  const nameInput = document.getElementById('input-ds-name');
+                  nameInput.value = sheetNames.length > 1 ? `${baseFileName} - ${sheetName}` : baseFileName;
+                };
+
+                if (sheetNames.length > 1 && sheetPicker && sheetSelect) {
+                  sheetSelect.innerHTML = sheetNames
+                    .map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`)
+                    .join('');
+                  sheetPicker.classList.remove('hidden');
+                  sheetSelect.onchange = () => loadSheetToForm(sheetSelect.value);
+                } else if (sheetPicker) {
+                  sheetPicker.classList.add('hidden');
+                }
+
+                loadSheetToForm(sheetNames[0]);
+                showToast(`Berhasil membaca file Excel (${sheetNames.length} sheet).`, 'success');
+              } catch (err) {
+                showToast('Gagal memproses file Excel: ' + err.message, 'error');
+              }
+            };
+            reader.readAsArrayBuffer(file);
+          } else {
+            if (sheetPicker) sheetPicker.classList.add('hidden');
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+              document.getElementById('input-ds-raw').value = ev.target.result;
+              const nameInput = document.getElementById('input-ds-name');
+              if (!nameInput.value) {
+                nameInput.value = baseFileName;
+              }
+            };
+            reader.readAsText(file);
+          }
+        };
+      }
+
+      // Admin: Submit Add Dataset
+      const formAddDataset = document.getElementById('form-add-dataset');
+      if (formAddDataset) {
+        formAddDataset.onsubmit = (e) => {
+          e.preventDefault();
+          saveNewDataset(
+            document.getElementById('input-ds-name').value,
+            document.getElementById('input-ds-desc').value,
+            document.getElementById('input-ds-raw').value
+          );
+        };
+      }
+
+      // Admin: Dataset Card Actions
+      document.querySelectorAll('[data-view-dataset]').forEach(btn => {
+        btn.onclick = () => {
+          const ds = state.datasets.find(d => d.id === btn.getAttribute('data-view-dataset'));
+          if (ds) {
+            state.viewingDataset = ds;
+            state.activeModal = 'view-dataset';
+            render();
+          }
+        };
+      });
+
+      document.querySelectorAll('[data-toggle-dataset]').forEach(btn => {
+        btn.onclick = () => toggleDatasetStatus(btn.getAttribute('data-toggle-dataset'));
+      });
+
+      document.querySelectorAll('[data-delete-dataset]').forEach(btn => {
+        btn.onclick = () => {
+          state.deleteTarget = { type: 'dataset', id: btn.getAttribute('data-delete-dataset') };
+          state.activeModal = 'confirm-delete';
+          render();
+        };
+      });
+
+      // Admin: View Dataset Modal (Add Row & Delete Row)
+      const formAddRow = document.getElementById('form-add-row');
+      if (formAddRow && state.viewingDataset) {
+        formAddRow.onsubmit = (e) => {
+          e.preventDefault();
+          const newRow = {};
+          formAddRow.querySelectorAll('[data-new-row-col]').forEach(inp => {
+            const col = inp.getAttribute('data-new-row-col');
+            const val = inp.value.trim();
+            newRow[col] = (val !== '' && !isNaN(Number(val))) ? Number(val) : val;
+          });
+          addRowToDataset(state.viewingDataset.id, newRow);
+        };
+      }
+
+      document.querySelectorAll('[data-del-row-idx]').forEach(btn => {
+        btn.onclick = () => {
+          if (!state.viewingDataset) return;
+          deleteRowFromDataset(state.viewingDataset.id, Number(btn.getAttribute('data-del-row-idx')));
+        };
+      });
+
+      // Admin: Settings & Users
+      const formSaveSettings = document.getElementById('form-save-settings');
+      if (formSaveSettings) {
+        formSaveSettings.onsubmit = (e) => {
+          e.preventDefault();
+          saveAppSettings(
+            document.getElementById('input-setting-appname').value,
+            document.getElementById('input-setting-apikey').value,
+            document.getElementById('input-setting-instruction').value
+          );
+        };
+      }
+
+      const formAddUser = document.getElementById('form-add-user');
+      if (formAddUser) {
+        formAddUser.onsubmit = (e) => {
+          e.preventDefault();
+          createNewUser(
+            document.getElementById('input-new-user-fullname').value,
+            document.getElementById('input-new-user-username').value,
+            document.getElementById('input-new-user-password').value
+          );
+        };
+      }
+
+      document.querySelectorAll('[data-toggle-user]').forEach(btn => {
+        btn.onclick = () => toggleUserStatus(btn.getAttribute('data-toggle-user'));
+      });
+
+      document.querySelectorAll('[data-delete-user]').forEach(btn => {
+        btn.onclick = () => {
+          state.deleteTarget = { type: 'user', id: btn.getAttribute('data-delete-user') };
+          state.activeModal = 'confirm-delete';
+          render();
+        };
+      });
+
+      // Modal Close & Confirm Delete
+      const btnCloseModal = document.getElementById('btn-close-modal');
+      if (btnCloseModal) btnCloseModal.onclick = () => { state.activeModal = null; render(); };
+      const btnCancelModal = document.getElementById('btn-cancel-modal');
+      if (btnCancelModal) btnCancelModal.onclick = () => { state.activeModal = null; render(); };
+      const btnConfirmDelete = document.getElementById('btn-confirm-delete');
+      if (btnConfirmDelete) btnConfirmDelete.onclick = executeConfirmedDelete;
+    }
+
+    // =========================================================================
+    // 11. BOOTSTRAP APLIKASI
+    // =========================================================================
+    if (!IS_PREVIEW && auth) {
+      onAuthStateChanged(auth, async (user) => {
+        if (user && !state.currentUser) {
+          state.currentUser = {
+            id: user.uid,
+            name: user.email.split('@')[0],
+            usernameOrEmail: user.email,
+            role: 'admin'
+          };
+          await initFirestoreSubscriptions();
+          render();
+        }
+      });
+    }
+
+    render();
+  </script>
+</body>
+</html>
